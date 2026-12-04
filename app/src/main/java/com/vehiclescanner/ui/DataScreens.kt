@@ -122,7 +122,7 @@ fun DatabaseScreen(c: AppContainer, onBack: () -> Unit, onImport: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(pad)) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text("Search number or note") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                placeholder = { Text("Search number or customer") }, leadingIcon = { Icon(Icons.Default.Search, null) },
                 singleLine = true, shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters)
             )
@@ -196,7 +196,7 @@ private fun VehicleDialog(v: VehicleEntity?, allowNonStandard: Boolean, onDismis
                     color = if (valid) sc.match else if (allowNonStandard && cleaned.isNotEmpty()) sc.review else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, label = { Text("Customer name (optional)") }, singleLine = true)
             }
         },
         confirmButton = { TextButton(enabled = ok, onClick = { onSave(number, note); onDismiss() }) { Text("Save") } },

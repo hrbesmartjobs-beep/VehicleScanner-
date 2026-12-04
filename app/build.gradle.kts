@@ -13,8 +13,8 @@ android {
         applicationId = "com.vighnesh.vehiclescanner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // real phones only (x86_64 = emulators)
     }
 
@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.coroutines.play.services)
 
     implementation(libs.mlkit.text)          // bundled Latin model – works offline
+    implementation(libs.androidx.biometric)        // fingerprint app lock
     implementation(libs.litert)             // YOLO plate detector inference (LiteRT = TensorFlow Lite successor, 16 KB pages)
     implementation(libs.opencv)              // image enhancement + classical plate detector
     implementation(libs.exifinterface)

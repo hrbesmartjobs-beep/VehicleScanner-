@@ -59,6 +59,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -147,6 +149,7 @@ fun ResultsScreen(c: AppContainer, sessionId: Long, onBack: () -> Unit, onPhoto:
     var confirmDelete by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ScanResultEntity?>(null) }
     var confirming by remember { mutableStateOf<ScanResultEntity?>(null) }
+    val names by produceState(emptyMap<String, String>(), results) { value = c.vehicles.names() }
     val sc = LocalStatusColors.current
 
     fun exportLauncherResult(format: FileFormat) = { uri: android.net.Uri? ->
@@ -212,13 +215,13 @@ fun ResultsScreen(c: AppContainer, sessionId: Long, onBack: () -> Unit, onPhoto:
                     else "Choose another filter above.")
             }
             items(shown, key = { it.id }) { r ->
-                PlateCard(r,
+                PlateCard(r, customer = r.matchedNumber?.let { names[it] },
                     onEdit = { editing = r },
                     onUseSuggestion = { s -> scope.launch { c.scanner.correct(r.id, s) } },
                     onConfirm = { confirming = r },
                     onAddToDb = {
                         scope.launch {
-                            when (val res = c.vehicles.add(r.number, "Added from scan", settings.allowNonStandard)) {
+                            when (val res = c.vehicles.add(r.number, "", settings.allowNonStandard)) {
                                 is AddResult.Added -> { c.scanner.recheck(sessionId); Toast.makeText(context, "Added ${PlateNormalizer.format(res.number)}", Toast.LENGTH_SHORT).show() }
                                 is AddResult.Duplicate -> { c.scanner.recheck(sessionId); Toast.makeText(context, "Already in database", Toast.LENGTH_SHORT).show() }
                                 is AddResult.Invalid -> Toast.makeText(context, res.reason, Toast.LENGTH_LONG).show()
@@ -271,7 +274,7 @@ fun ResultsScreen(c: AppContainer, sessionId: Long, onBack: () -> Unit, onPhoto:
 
 @Composable
 private fun PlateCard(
-    r: ScanResultEntity, onEdit: () -> Unit, onUseSuggestion: (String) -> Unit, onConfirm: () -> Unit, onAddToDb: () -> Unit
+    r: ScanResultEntity, customer: String?, onEdit: () -> Unit, onUseSuggestion: (String) -> Unit, onConfirm: () -> Unit, onAddToDb: () -> Unit
 ) {
     val sc = LocalStatusColors.current
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
@@ -295,6 +298,13 @@ private fun PlateCard(
             )
             Spacer(Modifier.height(10.dp))
             Text(if (r.number.isEmpty()) "— unreadable —" else PlateNormalizer.format(r.number), style = PlateTextStyle)
+            if (customer != null && r.status == PlateStatus.MATCH) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Person, null, Modifier.size(18.dp), tint = sc.match)
+                Spacer(Modifier.width(6.dp))
+                Text(customer, style = MaterialTheme.typography.titleSmall, color = sc.match, fontWeight = FontWeight.SemiBold)
+            }
+            if (customer != null && r.status == PlateStatus.REVIEW && r.matchedNumber != null)
+                Text("Possible: ${PlateNormalizer.format(r.matchedNumber)} · $customer", style = MaterialTheme.typography.bodySmall, color = sc.review)
             if (r.rawText.isNotEmpty() && r.rawText != r.number) {
                 Text("OCR read: ${r.rawText}" + if (r.corrections > 0) " (${r.corrections} char auto-corrected)" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -185,6 +185,8 @@ fun HomeScreen(c: AppContainer, onScanStarted: () -> Unit, onOpen: (String) -> U
 private fun CheckNumberDialog(c: AppContainer, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Pair<com.vehiclescanner.core.PlateStatus, String?>?>(null) }
+    var names by remember { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(Unit) { names = c.vehicles.names() }
     val sc = LocalStatusColors.current
     val cleaned = com.vehiclescanner.core.PlateNormalizer.clean(text)
     LaunchedEffect(cleaned) {
@@ -218,6 +220,7 @@ private fun CheckNumberDialog(c: AppContainer, onDismiss: () -> Unit) {
                         },
                         color = sc.fg(st), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
                     )
+                    num?.let { names[it] }?.let { Text("Customer: $it", color = sc.fg(st), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                 }
             }
         },

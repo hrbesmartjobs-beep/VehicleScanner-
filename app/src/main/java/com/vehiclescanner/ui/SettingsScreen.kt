@@ -16,6 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -159,6 +162,32 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
                 }
             }
 
+            SectionTitle("App lock")
+            Card {
+                var lockOn by remember { mutableStateOf(c.lock.enabled) }
+                var bioOn by remember { mutableStateOf(c.lock.biometricEnabled) }
+                var pinDialog by remember { mutableStateOf<String?>(null) }   // "set" | "change" | "off"
+                Toggle("PIN lock", "Ask for a PIN every time the app opens (and after 2 minutes in the background)", lockOn) { on ->
+                    pinDialog = if (on) "set" else "off"
+                }
+                if (lockOn) {
+                    if (c.lock.biometricAvailable()) Toggle("Unlock with fingerprint", "Use the phone's fingerprint instead of typing the PIN", bioOn) {
+                        c.lock.biometricEnabled = it; bioOn = it
+                    }
+                    OutlinedButton(onClick = { pinDialog = "change" }, modifier = Modifier.fillMaxWidth()) { Text("Change PIN") }
+                }
+                when (pinDialog) {
+                    "set", "change" -> SetPinDialog(onDismiss = { pinDialog = null }) { pin ->
+                        c.lock.setPin(pin); lockOn = true; pinDialog = null
+                        Toast.makeText(context, "PIN saved", Toast.LENGTH_SHORT).show()
+                    }
+                    "off" -> CheckPinDialog(c.lock, onDismiss = { pinDialog = null }) {
+                        c.lock.disable(); lockOn = false; bioOn = false; pinDialog = null
+                        Toast.makeText(context, "App lock turned off", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             SectionTitle("Privacy")
             Card {
                 Text("All vehicles, photos and results are stored only on this phone. The app has no internet permission and never uploads anything.",
@@ -169,7 +198,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
 
             SectionTitle("About")
             Card {
-                Text("Vehicle Scanner 1.3.0", style = MaterialTheme.typography.titleSmall)
+                Text("Vehicle Scanner 1.4.0", style = MaterialTheme.typography.titleSmall)
                 Text("Created & developed by VIGHNESH  ·  © 2026 VIGHNESH. All Rights Reserved.", style = MaterialTheme.typography.bodyMedium)
                 Text("Open-source components: OpenCV (Apache 2.0), TensorFlow Lite (Apache 2.0), AndroidX/Jetpack Compose/Room (Apache 2.0), " +
                     "Coil (Apache 2.0), Google ML Kit Text Recognition (ML Kit Terms of Service, on-device bundled model).",
@@ -209,4 +238,60 @@ private fun Toggle(title: String, body: String, checked: Boolean, onChange: (Boo
         }
         Switch(checked, onChange)
     }
+}
+
+@Composable
+private fun SetPinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    val okLen = a.length in 4..6
+    val ok = okLen && a == b
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set app PIN") },
+        text = {
+            Column {
+                PinField(a, { a = it }, "New PIN (4–6 digits)")
+                Spacer(Modifier.height(10.dp))
+                PinField(b, { b = it }, "Repeat PIN")
+                if (b.isNotEmpty() && a != b) Text("PINs do not match", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text("Remember this PIN. If you forget it, the only way back in is clearing the app's data, which deletes the saved vehicles. Keep a backup.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(enabled = ok, onClick = { onSave(a) }) { Text("Save PIN") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun CheckPinDialog(lock: com.vehiclescanner.data.AppLock, onDismiss: () -> Unit, onOk: () -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Turn off app lock") },
+        text = {
+            Column {
+                PinField(a, { a = it; error = null }, "Current PIN")
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = a.length >= 4, onClick = {
+                if (lock.check(a)) onOk() else { a = ""; error = if (lock.blockedForMs() > 0) "Too many attempts, wait a moment" else "Wrong PIN" }
+            }) { Text("Turn off") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun PinField(value: String, onChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        value, { v -> onChange(v.filter { it.isDigit() }.take(6)) }, label = { Text(label) }, singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword)
+    )
 }

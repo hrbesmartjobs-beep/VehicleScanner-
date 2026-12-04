@@ -68,6 +68,8 @@ data class ImportUiState(
     val tables: List<Table> = emptyList(),
     val sheet: Int = 0,
     val column: Int = -1,
+    /** Customer-name column, -1 = none. */
+    val nameColumn: Int = -1,
     val hasHeader: Boolean = true,
     val autoDetected: Boolean = false,
     val allowNonStandard: Boolean = false,
@@ -103,15 +105,19 @@ class ImportViewModel(app: Application) : AndroidViewModel(app) {
     fun selectSheet(i: Int) {
         val t = _s.value.tables.getOrNull(i) ?: return
         val g = ImportAnalyzer.guessColumn(t)
-        _s.update { it.copy(sheet = i, column = g?.column ?: -1, hasHeader = g?.hasHeader ?: true, autoDetected = g != null, imported = null) }
+        _s.update { it.copy(sheet = i, column = g?.column ?: -1, hasHeader = g?.hasHeader ?: true, autoDetected = g != null, imported = null,
+            nameColumn = if (g != null) ImportAnalyzer.guessNameColumn(t, g.column) else -1) }
         analyze()
     }
 
     fun selectColumn(col: Int) {
         val t = _s.value.tables.getOrNull(_s.value.sheet) ?: return
-        _s.update { it.copy(column = col, autoDetected = false, hasHeader = ImportAnalyzer.looksLikeHeader(t, col)) }
+        _s.update { it.copy(column = col, autoDetected = false, hasHeader = ImportAnalyzer.looksLikeHeader(t, col),
+            nameColumn = if (it.nameColumn == col) -1 else it.nameColumn) }
         analyze()
     }
+
+    fun selectNameColumn(col: Int) { _s.update { it.copy(nameColumn = col) }; analyze() }
 
     fun setHeader(h: Boolean) { _s.update { it.copy(hasHeader = h) }; analyze() }
     fun setAllowNonStandard(a: Boolean) { _s.update { it.copy(allowNonStandard = a) }; analyze() }
@@ -122,7 +128,7 @@ class ImportViewModel(app: Application) : AndroidViewModel(app) {
         if (s.column < 0) { _s.update { it.copy(preview = null) }; return }
         viewModelScope.launch {
             val existing = c.vehicles.allNumbers()
-            val p = withContext(Dispatchers.Default) { ImportAnalyzer.analyze(t, s.column, s.hasHeader, existing, s.allowNonStandard) }
+            val p = withContext(Dispatchers.Default) { ImportAnalyzer.analyze(t, s.column, s.hasHeader, existing, s.allowNonStandard, s.nameColumn) }
             _s.update { it.copy(preview = p) }
         }
     }
@@ -131,7 +137,7 @@ class ImportViewModel(app: Application) : AndroidViewModel(app) {
         val p = _s.value.preview ?: return
         _s.update { it.copy(importing = true, progress = 0) }
         viewModelScope.launch {
-            val n = runCatching { c.vehicles.importNumbers(p.toImport) { done -> _s.update { it.copy(progress = done) } } }
+            val n = runCatching { c.vehicles.importNumbers(p.toImport, p.names) { done -> _s.update { it.copy(progress = done) } } }
             _s.update { it.copy(importing = false, imported = n.getOrNull(), error = n.exceptionOrNull()?.message) }
         }
     }
@@ -173,6 +179,11 @@ fun ImportScreen(c: AppContainer, onBack: () -> Unit) {
                 Dropdown(columns, s.column, vm::selectColumn, placeholder = "Select column")
                 if (s.autoDetected) Text("Detected automatically", style = MaterialTheme.typography.labelSmall, color = sc.match)
 
+                SectionTitle("Customer name column (optional)")
+                Dropdown(listOf("None") + columns, s.nameColumn + 1, { i -> vm.selectNameColumn(i - 1) })
+                if (s.nameColumn >= 0) Text("Names are saved with each number and shown when a plate matches",
+                    style = MaterialTheme.typography.labelSmall, color = sc.match)
+
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Text("First row is a header", Modifier.weight(1f)); Switch(s.hasHeader, vm::setHeader)
                 }
@@ -196,6 +207,7 @@ fun ImportScreen(c: AppContainer, onBack: () -> Unit) {
                             SummaryRow("Already in database", p.alreadyInDatabase)
                             SummaryRow("Invalid entries", p.invalid.size, sc.notFound)
                             SummaryRow("Empty rows", p.emptyRows)
+                            if (s.nameColumn >= 0) SummaryRow("Customer names found", p.names.size, sc.match)
                         }
                     }
                     if (p.invalid.isNotEmpty()) {

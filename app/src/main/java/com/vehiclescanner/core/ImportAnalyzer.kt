@@ -13,7 +13,9 @@ data class ImportPreview(
     val duplicatesInFile: Int,
     val alreadyInDatabase: Int,
     val invalid: List<InvalidEntry>,
-    val emptyRows: Int
+    val emptyRows: Int,
+    /** Customer / owner name per number (new and already-saved numbers), when a name column is used. */
+    val names: Map<String, String> = emptyMap()
 )
 
 object ImportAnalyzer {
@@ -43,6 +45,19 @@ object ImportAnalyzer {
         return best?.takeIf { it.validRatio > 0f || it.hasHeader }
     }
 
+    private val NAME_WORDS = listOf("CUSTOMER", "NAME", "OWNER", "CLIENT", "PARTY", "PERSON", "HOLDER")
+
+    /** Column whose header says it holds the customer / owner name, or -1. Only header text is used, never guessed from content. */
+    fun guessNameColumn(table: Table, numberColumn: Int): Int {
+        val header = table.rows.firstOrNull() ?: return -1
+        for (c in 0 until table.columnCount) {
+            if (c == numberColumn) continue
+            val h = header.getOrNull(c).orEmpty().uppercase()
+            if (NAME_WORDS.any { h.contains(it) }) return c
+        }
+        return -1
+    }
+
     /** Header detection for a manually chosen column. */
     fun looksLikeHeader(table: Table, column: Int): Boolean {
         val first = table.cell(0, column)
@@ -56,8 +71,10 @@ object ImportAnalyzer {
         column: Int,
         hasHeader: Boolean,
         existing: Set<String>,
-        allowNonStandard: Boolean
+        allowNonStandard: Boolean,
+        nameColumn: Int = -1
     ): ImportPreview {
+        val names = HashMap<String, String>()
         val seen = HashSet<String>()
         val toImport = ArrayList<String>()
         val invalid = ArrayList<InvalidEntry>()
@@ -72,10 +89,11 @@ object ImportAnalyzer {
             val accept = valid || (allowNonStandard && cleaned.length in 4..12)
             if (!accept) { invalid += InvalidEntry(r + 1, raw); continue }
             if (!seen.add(cleaned)) { dupFile++; continue }
+            if (nameColumn >= 0) table.cell(r, nameColumn).trim().takeIf { it.isNotEmpty() }?.let { names[cleaned] = it.take(120) }
             if (cleaned in existing) { inDb++; continue }
             toImport += cleaned
             if (valid) validCount++
         }
-        return ImportPreview(table.rows.size - start, toImport, validCount, dupFile, inDb, invalid, empty)
+        return ImportPreview(table.rows.size - start, toImport, validCount, dupFile, inDb, invalid, empty, names)
     }
 }

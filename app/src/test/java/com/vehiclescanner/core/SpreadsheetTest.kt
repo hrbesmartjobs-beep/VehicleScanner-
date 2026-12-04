@@ -78,4 +78,22 @@ class SpreadsheetTest {
         assertEquals(20000, p.toImport.size + p.duplicatesInFile)
         assertTrue("took $ms ms", ms < 5000)
     }
+
+    @org.junit.Test fun customerNameColumn() {
+        val t = Table("Sheet1", listOf(
+            listOf("Vehicle", "Customer Name"),
+            listOf("KL-08-BU-6836", "Rahul K"),
+            listOf("KL 57 L 0981", "Anu Joseph"),
+            listOf("KL12K9033", "")
+        ))
+        val g = ImportAnalyzer.guessColumn(t)!!
+        org.junit.Assert.assertEquals(0, g.column)
+        val nameCol = ImportAnalyzer.guessNameColumn(t, g.column)
+        org.junit.Assert.assertEquals(1, nameCol)
+        val p = ImportAnalyzer.analyze(t, g.column, g.hasHeader, setOf("KL57L0981"), false, nameCol)
+        org.junit.Assert.assertEquals(listOf("KL08BU6836", "KL12K9033"), p.toImport)
+        org.junit.Assert.assertEquals("Rahul K", p.names["KL08BU6836"])
+        org.junit.Assert.assertEquals("Anu Joseph", p.names["KL57L0981"])   // existing number: name will be updated
+        org.junit.Assert.assertFalse(p.names.containsKey("KL12K9033"))
+    }
 }

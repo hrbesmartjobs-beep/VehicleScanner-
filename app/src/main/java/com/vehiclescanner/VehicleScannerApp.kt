@@ -38,6 +38,7 @@ class AppContainer(app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = AppDatabase.build(app)
     val settings = SettingsRepository(app)
+    val lock = com.vehiclescanner.data.AppLock(app)
     val vehicles = VehicleRepository(db)
     val models = ModelManager(app)
     val pipeline = ScanPipeline(app, vehicles, db.scans(), settings, models)

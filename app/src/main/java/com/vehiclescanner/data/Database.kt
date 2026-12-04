@@ -91,6 +91,8 @@ interface VehicleDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(v: VehicleEntity): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertAll(v: List<VehicleEntity>): List<Long>
     @Update(onConflict = OnConflictStrategy.ABORT) suspend fun update(v: VehicleEntity)
+    @Query("UPDATE vehicles SET note = :note WHERE number = :number") suspend fun setNote(number: String, note: String): Int
+    @Query("SELECT * FROM vehicles WHERE note != ''") suspend fun withNotes(): List<VehicleEntity>
     @Query("DELETE FROM vehicles WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM vehicles") suspend fun deleteAll()
 }

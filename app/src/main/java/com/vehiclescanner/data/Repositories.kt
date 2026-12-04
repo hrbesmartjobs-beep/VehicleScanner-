@@ -64,16 +64,22 @@ class VehicleRepository(private val db: AppDatabase) {
     suspend fun delete(id: Long) { dao.delete(id); invalidate() }
     suspend fun deleteAll() { dao.deleteAll(); invalidate() }
     suspend fun allNumbers(): Set<String> = dao.allNumbers().toHashSet()
+
+    /** number → customer name / note, for numbers that have one. */
+    suspend fun names(): Map<String, String> = dao.withNotes().associate { it.number to it.note }
     suspend fun all() = dao.all()
 
     /** Bulk insert in chunks inside one transaction. Returns number actually inserted. */
-    suspend fun importNumbers(numbers: List<String>, onProgress: (Int) -> Unit = {}): Int {
+    suspend fun importNumbers(numbers: List<String>, names: Map<String, String> = emptyMap(), onProgress: (Int) -> Unit = {}): Int {
         var inserted = 0
+        val fresh = numbers.toHashSet()
         db.withTransaction {
             numbers.chunked(500).forEachIndexed { i, chunk ->
-                inserted += dao.insertAll(chunk.map { VehicleEntity(number = it) }).count { it != -1L }
+                inserted += dao.insertAll(chunk.map { VehicleEntity(number = it, note = names[it].orEmpty()) }).count { it != -1L }
                 onProgress(minOf(numbers.size, (i + 1) * 500))
             }
+            // Numbers that were already saved: take the customer name from the file.
+            names.forEach { (number, name) -> if (number !in fresh) dao.setNote(number, name) }
         }
         invalidate()
         return inserted

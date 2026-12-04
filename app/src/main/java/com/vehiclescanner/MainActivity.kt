@@ -1,7 +1,10 @@
 package com.vehiclescanner
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -25,6 +28,7 @@ import com.vehiclescanner.ui.DatabaseScreen
 import com.vehiclescanner.ui.HistoryScreen
 import com.vehiclescanner.ui.HomeScreen
 import com.vehiclescanner.ui.IntroScreen
+import com.vehiclescanner.ui.LockScreen
 import com.vehiclescanner.ui.ImportScreen
 import com.vehiclescanner.ui.PhotoScreen
 import com.vehiclescanner.ui.ResultsScreen
@@ -32,7 +36,38 @@ import com.vehiclescanner.ui.ScanningScreen
 import com.vehiclescanner.ui.SettingsScreen
 import com.vehiclescanner.ui.theme.VehicleScannerTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    /** False while the PIN / fingerprint lock is showing. Kept per process so rotation does not re-lock. */
+    private var unlocked: Boolean
+        get() = unlockedState.value
+        set(v) { unlockedState.value = v }
+
+    companion object { private val unlockedState = mutableStateOf(false) }
+    private val lock get() = (application as VehicleScannerApp).container.lock
+
+    override fun onStart() {
+        super.onStart()
+        if (lock.shouldRelock()) unlocked = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lock.onBackground()
+    }
+
+    private fun showBiometric() {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Vehicle Scanner")
+            .setSubtitle("Use your fingerprint")
+            .setNegativeButtonText("Use PIN")
+            .setAllowedAuthenticators(BIOMETRIC_WEAK)
+            .build()
+        runCatching { prompt.authenticate(info) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -49,6 +84,12 @@ class MainActivity : ComponentActivity() {
                         if (fullIntro) introPrefs.edit().putBoolean("full_intro_shown", true).apply()
                         introDone = true
                     }
+                } else if (container.lock.enabled && !unlocked) {
+                    LockScreen(
+                        lock = container.lock,
+                        onRequestBiometric = if (container.lock.biometricEnabled && container.lock.biometricAvailable()) ::showBiometric else null,
+                        onUnlocked = { unlocked = true }
+                    )
                 } else {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { AppNav(container) }
                 }
